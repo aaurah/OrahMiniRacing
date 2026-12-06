@@ -1,17 +1,60 @@
-name: Godot validation
-on: [push, pull_request]
+name: Godot web build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
-  smoke:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Godot
+      - name: Install Godot and templates
         run: |
           curl -fL -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
           unzip godot.zip
           chmod +x Godot_v4.3-stable_linux.x86_64
-      - name: Import and smoke test
+          curl -fL -o templates.tpz https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+          unzip -q templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates
+          mv templates ~/.local/share/godot/export_templates/4.3.stable
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+      - name: Import and rendered smoke test
         run: |
-          ./Godot_v4.3-stable_linux.x86_64 --headless --path . --editor --import
-          ./Godot_v4.3-stable_linux.x86_64 --headless --path . --quit-after 120 2>&1 | tee smoke.log
+          set -o pipefail
+          ./Godot_v4.3-stable_linux.x86_64 --headless --editor --import 2>&1 | tee import.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|ERROR:' import.log
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a ./Godot_v4.3-stable_linux.x86_64 --path . --audio-driver Dummy --quit-after 180 2>&1 | tee smoke.log
           ! grep -E 'SCRIPT ERROR|Parse Error|ERROR:' smoke.log
+      - name: Export web
+        run: |
+          mkdir -p build/web
+          ./Godot_v4.3-stable_linux.x86_64 --headless --export-release Web build/web/index.html
+          test -s build/web/index.html
+          test -s build/web/index.wasm
+          touch build/web/.nojekyll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OrahMiniRacing-Web
+          path: build/web
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: build/web
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
