@@ -10,6 +10,7 @@ var hud: Label
 var boost := 0.0
 var finished := false
 var elapsed := 0.0
+var restart_requested := false
 
 func box(parent: Node3D, pos: Vector3, dimensions: Vector3, color: Color, solid := false) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
@@ -89,9 +90,10 @@ func _ready() -> void:
 	layer.add_child(hud)
 	hud.position = Vector2(20,20)
 	hud.add_theme_font_size_override("font_size",24)
+	add_touch_controls(layer)
 
 func _physics_process(delta: float) -> void:
-	if Input.is_physical_key_pressed(KEY_R):
+	if restart_requested or Input.is_physical_key_pressed(KEY_R):
 		get_tree().reload_current_scene()
 		return
 	if not finished:
@@ -140,8 +142,54 @@ func _physics_process(delta: float) -> void:
 		var other := laps[i]*4+(targets[i]+3)%4
 		if other>progress or (other==progress and cars[i].position.distance_to(points[targets[i]])<player.position.distance_to(points[targets[0]])):
 			rank+=1
-	hud.text = "ORAH MINI RACING | Lap %d/3 | Position %d/6 | %.1fs\nArrow keys: drive | R: restart | Cyan cubes: turbo" % [mini(laps[0]+1,3),rank,elapsed]
+	hud.text = "ORAH MINI RACING | Lap %d/3 | Position %d/6 | %.1fs\nArrows or touch: drive | Cyan cubes: turbo" % [mini(laps[0]+1,3),rank,elapsed]
 	if boost>0:
 		hud.text += "\nTURBO %.1fs" % boost
 	if finished:
-		hud.text += "\nFINISHED! Press R to race again."
+		hud.text += "\nFINISHED! Restart to race again."
+
+func add_touch_controls(layer: CanvasLayer) -> void:
+	var root := Control.new()
+	layer.add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for spec in [["ui_left","LEFT",Vector2(0,1),Vector2(24,-110)],["ui_right","RIGHT",Vector2(0,1),Vector2(144,-110)],["ui_down","BRAKE",Vector2(1,1),Vector2(-264,-110)],["ui_up","GO",Vector2(1,1),Vector2(-144,-110)]]:
+		var anchor: Vector2 = spec[2]
+		var offset: Vector2 = spec[3]
+		var holder := Control.new()
+		root.add_child(holder)
+		holder.anchor_left = anchor.x
+		holder.anchor_right = anchor.x
+		holder.anchor_top = anchor.y
+		holder.anchor_bottom = anchor.y
+		holder.position += offset
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var touch := TouchScreenButton.new()
+		var shape := RectangleShape2D.new()
+		shape.size = Vector2(108,86)
+		touch.shape = shape
+		touch.shape_centered = false
+		touch.action = spec[0]
+		holder.add_child(touch)
+		var panel := ColorRect.new()
+		panel.color = Color(0.05,0.15,0.12,0.8)
+		panel.size = Vector2(108,86)
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		touch.add_child(panel)
+		var label := Label.new()
+		label.text = spec[1]
+		label.size = panel.size
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		panel.add_child(label)
+	var restart := Button.new()
+	root.add_child(restart)
+	restart.anchor_left = 1
+	restart.anchor_right = 1
+	restart.offset_left = -140
+	restart.offset_right = -20
+	restart.offset_top = 20
+	restart.offset_bottom = 64
+	restart.text = "Restart"
+	restart.pressed.connect(func(): restart_requested = true)
