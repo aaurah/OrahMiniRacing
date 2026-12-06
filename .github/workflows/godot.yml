@@ -1,0 +1,17 @@
+name: Godot validation
+on: [push, pull_request]
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot
+        run: |
+          curl -fL -o godot.zip https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip godot.zip
+          chmod +x Godot_v4.3-stable_linux.x86_64
+      - name: Import and smoke test
+        run: |
+          ./Godot_v4.3-stable_linux.x86_64 --headless --path . --editor --import
+          ./Godot_v4.3-stable_linux.x86_64 --headless --path . --quit-after 120 2>&1 | tee smoke.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|ERROR:' smoke.log
